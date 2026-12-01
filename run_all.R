@@ -5,7 +5,7 @@
 # =============================================================================
 if (!file.exists("WEGIO_all_genetic_results_20261104_V21.0_VSK.xlsx"))
   stop("Run from the folder that contains the V21.0 and eCRF V4.0 workbooks (or set WEGIO_DIR).")
-need <- c("readxl", "dplyr", "tidyr", "stringr", "purrr", "logistf", "pROC", "binom", "exact2x2",
+need <- c("readxl", "dplyr", "tidyr", "stringr", "purrr", "logistf", "pROC", "binom", "exact2x2", "tableone",
           "ggplot2", "patchwork", "writexl", "jsonlite")
 miss <- need[!vapply(need, requireNamespace, logical(1), quietly = TRUE)]
 if (length(miss)) install.packages(miss, repos = "https://cloud.r-project.org")

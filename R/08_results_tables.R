@@ -8,8 +8,8 @@ md  <- function(x, d = 1) ifelse(is.na(x), "—", chartr(".", "·", formatC(x, f
 pct <- function(k, n, d = 1) md(100 * k / n, d)
 npc <- function(k, n, d = 1) sprintf("%d (%s%%)", k, pct(k, n, d))
 wci <- function(k, n) { w <- wilson(k, n); sprintf("%s (%s–%s)", md(w[1]), md(w[2]), md(w[3])) }
-p2  <- function(p) ifelse(p < 0.001, "<0·001", ifelse(p < 0.01, md(p, 3), md(p, 2)))           # tables 1, 5
-p4  <- function(p) ifelse(p < 0.0001, "<0·0001", ifelse(p < 0.001, md(p, 4), ifelse(p < 0.01, md(p, 3), md(p, 2))))  # tables 6, S5, S6
+p2  <- function(p) ifelse(is.na(p), "—", ifelse(p < 0.001, "<0·001", ifelse(p < 0.01, md(p, 3), md(p, 2))))           # tables 1, 5
+p4  <- function(p) ifelse(is.na(p), "—", ifelse(p < 0.0001, "<0·0001", ifelse(p < 0.001, md(p, 4), ifelse(p < 0.01, md(p, 3), md(p, 2)))))  # tables 6, S5, S6
 q7  <- function(v, d) { q <- quantile(v, c(.5, .25, .75), na.rm = TRUE, type = 7)
   f <- function(z) if (d == 0 && z != round(z)) md(z, 1) else md(z, d); sprintf("%s (%s–%s)", f(q[1]), f(q[2]), f(q[3])) }
 d <- dat; G <- levels(d$group); MT <- list()
@@ -27,11 +27,12 @@ g3 <- d$grp4 < 4
 t1_bin <- function(lab, x, assessed_only = FALSE) {
   cell <- function(xx, n_all) if (assessed_only) sprintf("%s [n=%d]", npc(sum(xx, na.rm = TRUE), sum(!is.na(xx))), sum(!is.na(xx))) else npc(sum(xx, na.rm = TRUE), n_all)
   cells <- sapply(G, function(g) cell(x[d$group == g], sum(d$group == g)))
-  c(lab, cells, cell(x, nrow(d)), p2(exact_p(x[g3], d$group[g3])), p2(exact_p(x, d$group))) }
+  c(lab, cells, cell(x, nrow(d)), p2(exact_p(x[g3], d$group[g3])), p2(exact_p(x, d$group)),
+    fmt_smd(smd_ci(x[g3], d$group[g3], TRUE)), fmt_smd(smd_ci(x, d$group, TRUE))) }
 t1_con <- function(lab, x, dd, shown_n = TRUE) { cells <- sapply(G, function(g) { v <- x[d$group == g]
   paste0(q7(v, dd), if (shown_n) sprintf(" [n=%d]", sum(!is.na(v))) else "") })
   c(lab, cells, paste0(q7(x, dd), if (shown_n) sprintf(" [n=%d]", sum(!is.na(x))) else ""),
-    p2(kw_p(x[g3], d$group[g3])), p2(kw_p(x, d$group))) }
+    p2(kw_p(x[g3], d$group[g3])), p2(kw_p(x, d$group)), fmt_smd(smd_ci(x[g3], d$group[g3], FALSE)), fmt_smd(smd_ci(x, d$group, FALSE))) }
 bmi16 <- ifelse(d$age16 %in% ">=16", d$bmi_calc, NA)
 MT$table1 <- mat(list(
   t1_con("Age at enrolment, years, median (IQR)", d$age_y, 1, FALSE),
@@ -55,13 +56,14 @@ y2 <- list("BBS" = d$bbs, "Non-BBS obesity-associated" = as.integer(d$grp4 == 2)
            "Obesity-associated genetic disease (BBS + non-BBS)" = d$obesity_gd, "Genetic disease (all three groups)" = d$genetic,
            "No qualifying primary genetic diagnosis" = as.integer(d$grp4 == 4))
 cell_ci <- function(k, n) { w <- wilson(k, n); sprintf("%d (%s; %s–%s)", k, md(w[1]), md(w[2]), md(w[3])) }
-fpp <- function(y, a) { s <- !is.na(a); md(fisher.test(table(a[s], y[s]))$p.value, 2) }
+fpp <- function(y, a) { s <- !is.na(a); md(chisq_p(table(a[s], y[s])), 2) }
+fsmd <- function(y, a) fmt_smd(smd_ci(y, a, TRUE))
 MT$table2 <- mat(lapply(names(y2), function(lab) { y <- y2[[lab]]
   a <- d$age18; b <- d$age16
   c(lab, cell_ci(sum(y), length(y)),
     sprintf("%d (%s)", sum(y[a %in% "<18"]), pct(sum(y[a %in% "<18"]), sum(a %in% "<18"))),
-    sprintf("%d (%s)", sum(y[a %in% ">=18"]), pct(sum(y[a %in% ">=18"]), sum(a %in% ">=18"))), fpp(y, a),
-    cell_ci(sum(y[b %in% "<16"]), sum(b %in% "<16")), cell_ci(sum(y[b %in% ">=16"]), sum(b %in% ">=16")), fpp(y, b)) }))
+    sprintf("%d (%s)", sum(y[a %in% ">=18"]), pct(sum(y[a %in% ">=18"]), sum(a %in% ">=18"))), fpp(y, a), fsmd(y, a),
+    cell_ci(sum(y[b %in% "<16"]), sum(b %in% "<16")), cell_ci(sum(y[b %in% ">=16"]), sum(b %in% ">=16")), fpp(y, b), fsmd(y, b)) }))
 
 # ---- Table 4 -------------------------------------------------------------------------------------------------------
 crit <- c("Clinical diagnosis before enrolment" = "clin_dx", "ERN criteria" = "ern", "Beales criteria" = "beales",
@@ -80,7 +82,8 @@ np0 <- function(k, n) sprintf("%d (%s%%)", k, md(100 * k / n, 0))
 MT$table5 <- mat(lapply(T5V, function(v) c(LAB[[v]], unlist(lapply(G, function(g) { s <- filter(d, group == g, !is.na(age18))
   a <- na.omit(s[[v]][s$age18 == "<18"]); b <- na.omit(s[[v]][s$age18 == ">=18"])
   fmt <- if (v == "hyperphagia") function(k, n) sprintf("%d/%d (%s%%)", k, n, md(100 * k / n, 0)) else np0
-  c(fmt(sum(a), length(a)), fmt(sum(b), length(b)), p2(fisher.test(matrix(c(sum(a), length(a) - sum(a), sum(b), length(b) - sum(b)), 2))$p.value)) })))))
+  c(fmt(sum(a), length(a)), fmt(sum(b), length(b)), p2(chisq_p(matrix(c(sum(a), length(a) - sum(a), sum(b), length(b) - sum(b)), 2))),
+    fmt_smd(smd_ci(s[[v]], s$age18, TRUE))) })))))
 
 # ---- Table 6 upper and lower -------------------------------------------------------------------------------------------
 t6 <- table6_model %>% filter(term != "(Intercept)")
@@ -137,7 +140,7 @@ cmp <- c("BBS vs Non-BBS obesity-associated" = "BBS vs Non-BBS obesity", "BBS vs
          "Non-obesity vs No qualifying diagnosis" = "Non-obesity vs No genetic disease")
 s5 <- tableS5 %>% filter(p_adj_within < 0.10)
 MT$tableS5 <- mat(lapply(seq_len(nrow(s5)), function(i) { r <- s5[i, ]
-  c(cmp[[r$comparison]], LAB[[r$feature]], r$first, r$second, md(r$OR, 2), p4(r$p), p4(r$p_adj_within)) }))
+  c(cmp[[r$comparison]], LAB[[r$feature]], r$first, r$second, sprintf("%s (%s–%s)", md(r$OR, 2), md(r$OR_lo, 2), md(r$OR_hi, 2)), p4(r$p), p4(r$p_adj_within)) }))
 
 # ---- Table S6 upper / lower ------------------------------------------------------------------------------------------------
 F16 <- c("male", "retinal", "visual", "poly", "synbrachy", "renal", "hypog_genital", "cog", "id_dis", "speech", "motor", "ataxia", "seizures",
@@ -146,7 +149,7 @@ s6 <- function(case_grp, lab) { s <- filter(d, grp4 %in% c(case_grp, 4)); y <- a
   r <- map_dfr(F16, function(f) { x <- s[[f]]; ok <- !is.na(x); x <- x[ok]; yy <- y[ok]
     a <- sum(x & yy); b <- sum(x & !yy); c <- sum(!x & yy); dd <- sum(!x & !yy)
     tibble(f = f, n = a + b, a = a, ppv = md(100 * a / (a + b)), sens = md(100 * a / sum(yy)),
-           OR = md((a + .5) * (dd + .5) / ((b + .5) * (c + .5)), 2), p = fisher.test(matrix(c(a, b, c, dd), 2))$p.value) })
+           OR = { o <- or_ha(a, b, c, dd); sprintf("%s (%s–%s)", md(o[["or"]], 2), md(o[["lo"]], 2), md(o[["hi"]], 2)) }, p = chisq_p(matrix(c(a, b, c, dd), 2))) })
   r$padj <- p.adjust(r$p, "BH"); r <- arrange(r, p) %>% head(8)
   lapply(seq_len(nrow(r)), function(i) c(lab, LAB[[r$f[i]]], r$n[i], r$a[i], r$ppv[i], r$sens[i], r$OR[i], p4(r$padj[i]))) }
 MT$tableS6_upper <- mat(c(s6(2, "Non-BBS obesity-associated vs no genetic disease"), s6(2:3, "Non-BBS genetic disease vs no genetic disease")))

@@ -15,10 +15,8 @@ BIN_VARS <- c(age_lt18 = "Age <18 years", female = "Female sex", white = "White 
   dom3 = "≥3 affected organ-system domains", beales = "Beales criteria met", ern = "ERN criteria met")
 dat$age_lt18 <- as.integer(dat$age18 == "<18")   # NA age -> NA (primary split)
 
-exact_p <- function(x, g) {   # Fisher–Freeman–Halton exact test (r x 2 tables; computed exactly, no simulation)
-  ok <- !is.na(x); tb <- table(g[ok, drop = TRUE], x[ok])
-  if (ncol(tb) < 2) return(NA_real_)
-  fisher.test(tb, workspace = 2e8)$p.value
+exact_p <- function(x, g) {   # Pearson chi-square test (r x 2 tables, no continuity correction); name kept for downstream scripts
+  ok <- !is.na(x); chisq_p(table(g[ok, drop = TRUE], x[ok]))
 }
 kw_p <- function(x, g) { ok <- !is.na(x); kruskal.test(x[ok], droplevels(g[ok]))$p.value }
 fmt_p <- function(p) ifelse(is.na(p), "—", ifelse(p < 0.001, "<0.001", ifelse(p < 0.01, sprintf("%.3f", p), sprintf("%.2f", p))))
@@ -29,7 +27,8 @@ tab1_bin <- map_dfr(names(BIN_VARS), function(v) {
   cells <- map_chr(levels(dat$group), ~ { xx <- x[dat$group == .x]; if (v == "hyperphagia") sprintf("%s [n=%d]", npct(sum(xx, na.rm = TRUE), sum(!is.na(xx))), sum(!is.na(xx))) else npct(sum(xx, na.rm = TRUE), length(xx)) })
   tibble(Characteristic = BIN_VARS[[v]], !!!setNames(as.list(cells), levels(dat$group)),
          Overall = if (v == "hyperphagia") sprintf("%s [n=%d]", npct(sum(x, na.rm = TRUE), sum(!is.na(x))), sum(!is.na(x))) else npct(sum(x, na.rm = TRUE), length(x)),
-         p3 = exact_p(x[g3], dat$group[g3]), p4 = exact_p(x, dat$group))
+         p3 = exact_p(x[g3], dat$group[g3]), p4 = exact_p(x, dat$group),
+         smd3 = fmt_smd(smd_ci(x[g3], dat$group[g3], TRUE)), smd4 = fmt_smd(smd_ci(x, dat$group, TRUE)))
 })
 cont <- list(
   "Age at enrolment, years"          = list(v = "age_y", f = function(g) TRUE, d = 1),
@@ -42,7 +41,8 @@ tab1_cont <- imap_dfr(cont, function(s, lab) {
   cells <- map_chr(levels(dat$group), ~ { xx <- x[dat$group == .x]; paste0(med_iqr(xx, s$d), " [n=", sum(!is.na(xx)), "]") })
   tibble(Characteristic = lab, !!!setNames(as.list(cells), levels(dat$group)),
          Overall = paste0(med_iqr(x, s$d), " [n=", sum(!is.na(x)), "]"),
-         p3 = kw_p(x[g3], dat$group[g3]), p4 = kw_p(x, dat$group))
+         p3 = kw_p(x[g3], dat$group[g3]), p4 = kw_p(x, dat$group),
+         smd3 = fmt_smd(smd_ci(x[g3], dat$group[g3], FALSE)), smd4 = fmt_smd(smd_ci(x, dat$group, FALSE)))
 })
 table1 <- bind_rows(tab1_cont, tab1_bin) %>% mutate(across(c(p3, p4), fmt_p))
 
@@ -56,11 +56,11 @@ table2 <- imap_dfr(yield_rows, function(e, lab) {
   strat <- function(a) { s <- !is.na(a); tb <- table(a[s], y[s])
     list(cells = map_chr(levels(a), ~ { yy <- y[a %in% .x]; sprintf("%d (%.1f; %s)", sum(yy), 100 * mean(yy),
             paste(sprintf("%.1f", wilson(sum(yy), length(yy))[2:3]), collapse = "–")) }),
-         p = fisher.test(tb)$p.value) }
+         p = chisq_p(tb), smd = fmt_smd(smd_ci(y, a, TRUE))) }
   s18 <- strat(dat$age18); s16 <- strat(dat$age16)
   tibble(Group = lab, All = sprintf("%d (%s)", sum(y), fmt_ci(sum(y), length(y))),
-         `<18` = s18$cells[1], `>=18` = s18$cells[2], p18 = round(s18$p, 2),
-         `<16` = s16$cells[1], `>=16` = s16$cells[2], p16 = round(s16$p, 2))
+         `<18` = s18$cells[1], `>=18` = s18$cells[2], p18 = round(s18$p, 2), smd18 = s18$smd,
+         `<16` = s16$cells[1], `>=16` = s16$cells[2], p16 = round(s16$p, 2), smd16 = s16$smd)
 })
 
 # ---- adult ophthalmology / protocol deviation -----------------------------------------------------
@@ -69,12 +69,12 @@ ophth_summary <- tibble(
   metric = c("adults", "adults with ophthalmological feature", "  retinal dystrophy", "  visual loss only",
              "adults without ophthalmological feature", "  of whom protocol deviation", "children with ophth feature",
              "children with protocol deviation", "BBS in adults with ophth feature", "BBS in adults without",
-             "Fisher p (BBS by ophth, adults)", "genetic disease % with ophth", "genetic disease % without"),
+             "Chi-square p (BBS by ophth, adults)", "genetic disease % with ophth", "genetic disease % without"),
   value = c(nrow(ad), sum(ad$ophth), sum(ad$retinal), sum(ad$visual & !ad$retinal), sum(!ad$ophth),
             sum(ad$pd[ad$ophth == 0]), sum(ch$ophth), sum(ch$pd),
             sprintf("%d/%d (%.1f%%)", sum(ad$bbs[ad$ophth == 1]), sum(ad$ophth), 100 * mean(ad$bbs[ad$ophth == 1])),
             sprintf("%d/%d (%.1f%%)", sum(ad$bbs[ad$ophth == 0]), sum(!ad$ophth), 100 * mean(ad$bbs[ad$ophth == 0])),
-            sprintf("%.4f", fisher.test(table(ad$ophth, ad$bbs))$p.value),
+            sprintf("%.4f", chisq_p(table(ad$ophth, ad$bbs))),
             sprintf("%.1f", 100 * mean(ad$genetic[ad$ophth == 1])), sprintf("%.1f", 100 * mean(ad$genetic[ad$ophth == 0]))))
 
 # ---- Table 5: within-group age comparison (<16 vs >=16) --------------------------------------------
@@ -84,14 +84,15 @@ age_compare <- function(split) map_dfr(levels(dat$group), function(gname) map_df
   s <- dat %>% filter(group == gname, !is.na(.data[[split]]))
   a <- na.omit(s[[v]][s[[split]] == levels(s[[split]])[1]]); b <- na.omit(s[[v]][s[[split]] == levels(s[[split]])[2]])
   tibble(group = gname, feature = v, young = sprintf("%d/%d", sum(a), length(a)), old = sprintf("%d/%d", sum(b), length(b)),
-         p = fisher.test(matrix(c(sum(a), length(a) - sum(a), sum(b), length(b) - sum(b)), 2))$p.value)
+         p = chisq_p(matrix(c(sum(a), length(a) - sum(a), sum(b), length(b) - sum(b)), 2)),
+         smd = fmt_smd(smd_ci(s[[v]], s[[split]], TRUE)))
 }))
 table5_16 <- age_compare("age16"); table5_18 <- age_compare("age18")
 
 bbs_noret_age <- with(filter(dat, bbs == 1), wilcox.test(age_y ~ retinal, exact = FALSE))
 bbs_age_by_ret <- dat %>% filter(bbs == 1) %>% group_by(retinal) %>% summarise(median_age = median(age_y))
 
-# ---- Table S5: pairwise Fisher + BH --------------------------------------------------------------------
+# ---- Table S5: pairwise chi-square + BH --------------------------------------------------------------------
 S5_VARS <- c("female", "retinal", "visual", "poly", "syn", "brachy", "renal", "hypog", "hypog_genital", "cog",
              "id_dis", "speech", "motor", "nd", "ataxia", "seizures", "hyperphagia", "dental", "hypert",
              "cardiomyo", "hyperpig", "dom3", "beales", "ern")          # 24 features
@@ -100,12 +101,12 @@ tableS5 <- map_dfr(pairs, function(pr) {
   s <- filter(dat, grp4 %in% pr)
   map_dfr(S5_VARS, function(v) {
     tb <- table(factor(s$grp4, levels = pr), factor(s[[v]], levels = c(1, 0)))
-    ft <- fisher.test(tb)
     a <- tb[1, 1]; b <- tb[1, 2]; c <- tb[2, 1]; d_ <- tb[2, 2]
     tibble(comparison = paste(levels(dat$group)[pr], collapse = " vs "), feature = v,
            first = sprintf("%d/%d", a, a + b), second = sprintf("%d/%d", c, c + d_),
            OR = (a + .5) * (d_ + .5) / ((b + .5) * (c + .5)),       # Haldane–Anscombe corrected odds ratio
-           OR_cond_mle = unname(ft$estimate), p = ft$p.value)
+           OR_lo = or_ha(a, b, c, d_)[["lo"]], OR_hi = or_ha(a, b, c, d_)[["hi"]],   # Woolf 95% CI
+           p = chisq_p(tb))
   }) %>% mutate(p_adj_within = p.adjust(p, "BH"))
 }) %>% mutate(p_adj_all144 = p.adjust(p, "BH"))
 

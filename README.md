@@ -182,7 +182,8 @@ Decisions taken on statistical grounds during the re-analysis (November 2026). E
 | Hyperphagia | Structurally missing without the paediatric checklist; all comparisons restricted to the 874 participants with it |
 | Age strata | <18 / ≥18 years primary (eligibility differed at 18); <16 / ≥16 additional |
 | Beales criteria | Syndactyly/brachydactyly as one secondary feature (Beales 1999) |
-| Group comparisons | Fisher–Freeman–Halton exact test (no simulation); pairwise Fisher with Haldane–Anscombe OR and Benjamini–Hochberg correction |
+| Group comparisons | Pearson χ² test (no continuity correction); pairwise χ² with Haldane–Anscombe OR and Benjamini–Hochberg correction |
+| Effect sizes | Standardised mean difference (SMD, `tableone`) in tables 1, 2 and 5 with percentile bootstrap 95% CI (2000 resamples within groups); average of pairwise SMDs for >2 groups. Odds ratios in tables S5 and S6 with Woolf 95% CI |
 | Firth model | Profile penalised-likelihood CIs and p values; FLIC for predicted probabilities |
 | Score A | Points re-derived on the current data (5/2/1/1/1/1, max 11); threshold ≥4 by maximum optimism-corrected Youden index, ≥3 as rule-out |
 | Validation | Bootstrap of the complete derivation procedure, 10-fold cross-validation, site-split validation, site-cluster bootstrap CIs |
@@ -224,7 +225,7 @@ R_workflow_V25/
 **Requirements**
 
 - R ≥ 4.3 (developed on R 4.5.2, macOS)
-- Packages: `readxl`, `dplyr`, `tidyr`, `stringr`, `purrr`, `logistf`, `pROC`, `binom`, `exact2x2`, `ggplot2`, `patchwork`, `writexl`, `jsonlite`. `run_all.R` installs any that are missing from CRAN.
+- Packages: `readxl`, `dplyr`, `tidyr`, `stringr`, `purrr`, `logistf`, `pROC`, `binom`, `exact2x2`, `tableone`, `ggplot2`, `patchwork`, `writexl`, `jsonlite`. `run_all.R` installs any that are missing from CRAN.
 - Optional, for the Word report: `rmarkdown` and pandoc (shipped with RStudio).
 - A UTF-8 locale (set automatically in `00_config.R`).
 
@@ -293,8 +294,10 @@ R_workflow_V25/
 ## Statistical methods
 
 - **Proportions:** Wilson 95% CI.
-- **Group comparisons:** Fisher–Freeman–Halton exact test (computed exactly) and Kruskal–Wallis.
-- **Pairwise comparisons:** Fisher's exact test with Haldane–Anscombe odds ratios; Benjamini–Hochberg correction across 24 prespecified features within each comparison and across all 144 tests.
+- **Group comparisons:** Pearson χ² test (no continuity correction) and Kruskal–Wallis.
+- **Effect sizes:** standardised mean difference (`tableone::ExtractSmd`) for every comparison in tables 1, 2 and 5: binary features as difference in proportions divided by the pooled SD, continuous variables as difference in means divided by the pooled SD; with three or four groups the average of all pairwise SMDs. Conventional reading: 0·2 small, 0·5 medium, 0·8 large. 95% CI by percentile bootstrap (2000 resamples drawn within each group, seed `SEED_BOOT`); because the SMD is an absolute value, its CI cannot include 0, and a lower bound close to 0 indicates no clear difference.
+- **Odds ratios (tables S5, S6):** Haldane–Anscombe correction (0·5 added to each cell) with Woolf 95% CI.
+- **Pairwise comparisons:** Pearson χ² test (no continuity correction) with Haldane–Anscombe odds ratios; Benjamini–Hochberg correction across 24 prespecified features within each comparison and across all 144 tests.
 - **Discrimination:** AUC (Mann–Whitney) with a stratified bootstrap percentile CI (2000 resamples). Score A is compared with the ordinal Beales count by the DeLong test (`pROC`) and a bootstrap CI of the difference; the comparison is descriptive because Score A was derived in this cohort.
 - **Firth model:** `logistf` with the seven prespecified items, age per 10 years and male sex. CIs and p values from the profile penalised likelihood. Integer points from rounded positive coefficients (≥1 point if β > 0·25). FLIC intercept correction for predicted probabilities.
 - **Internal validation:**
@@ -315,7 +318,7 @@ R_workflow_V25/
 
 ## Reproducibility notes
 
-- All random procedures use `SEED_BOOT = 20261104` (`00_config.R`); bootstrap CIs are reproducible run to run. Group comparisons use exact tests, so they need no seed.
+- All random procedures use `SEED_BOOT = 20261104` (`00_config.R`); bootstrap CIs are reproducible run to run. Group comparisons (χ² and Kruskal–Wallis) need no seed.
 - `01_build_dataset.R` writes data-quality files: `check_BBS_VUS_tiers.xlsx` (evidence categories vs V21.0 VUS tiers and the V18.6 re-scoring) and `check_data_quality_age.xlsx` (missing or negative ages).
 - Tables 3, S1, S2b, S3, S10 and S12 of the manuscript are genetic classifications or variable mappings rather than statistical results and are not produced by the code.
 - `sessionInfo.txt` records the exact R and package versions of each run.

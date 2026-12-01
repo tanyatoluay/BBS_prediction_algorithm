@@ -60,12 +60,14 @@ decision("Primary analysis: not assessed = absent (sensitivity analyses: as pres
 
 ```{r step3, results='asis'}
 src("02_descriptives.R")
-kable(table2, caption = "Table 2 — genetic disease by age stratum (Wilson 95% CI; Fisher p)")
+kable(table2, caption = "Table 2 — genetic disease by age stratum (Wilson 95% CI; χ² p; SMD)")
 kable(table1 %>% dplyr::select(Characteristic, BBS, Overall, p3, p4) %>% head(12), caption = "Table 1 (excerpt)")
 cat(sprintf("\nPairwise comparisons: %d of 144 significant within comparison (BH), %d across all 144.\n",
             sum(tableS5$p_adj_within < .05), sum(tableS5$p_adj_all144 < .05)))
-decision("Yield reproduced exactly (144/1004, 14·3%). Group comparisons use the Fisher–Freeman–Halton exact test (exact, no simulation); ",
-         "pairwise comparisons Fisher exact with Haldane–Anscombe OR and BH correction across 24 features.")
+decision("Yield reproduced exactly (144/1004, 14·3%). Group comparisons use the Pearson χ² test (no continuity correction); ",
+         "pairwise comparisons Pearson χ² with Haldane–Anscombe OR and BH correction across 24 features. ",
+         "Effect sizes: standardised mean differences (tableone), averaged over pairs for >2 groups, with percentile bootstrap 95% CI; ",
+         "odds ratios with Woolf 95% CI.")
 ```
 
 # Step 4 — Age strata and eligibility route

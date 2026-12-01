@@ -16,7 +16,7 @@ route_tab <- dat %>% filter(!is.na(age18)) %>% group_by(age18, route) %>%
 ad <- filter(dat, age18 == ">=18", route %in% c("adult section only", "both sections"))
 route_tests <- tibble(
   comparison = c("BBS: adult-route vs paediatric-route adults", "Genetic disease: adult-route vs paediatric-route adults"),
-  p_fisher = c(fisher.test(table(ad$route, ad$bbs))$p.value, fisher.test(table(ad$route, ad$genetic))$p.value))
+  p_chisq = c(chisq_p(table(ad$route, ad$bbs)), chisq_p(table(ad$route, ad$genetic))))
 
 # Score A within routes (retinal item is an entry criterion in the adult route)
 route_auc <- dat %>% filter(age18 == ">=18") %>% group_by(route) %>% filter(sum(bbs) > 0, sum(bbs) < n()) %>%
@@ -33,7 +33,7 @@ age_assessed <- map_dfr(c("retinal", "hyperphagia", "nd", "id_dis", "renal", "po
     v <- if (f == "hyperphagia") s$hyperphagia_any else s[[f]]
     y <- v[s$age18 == "<18"]; o <- v[s$age18 == ">=18"]
     tibble(feature = f, handling = m, lt18 = sprintf("%d/%d", sum(y), length(y)), ge18 = sprintf("%d/%d", sum(o), length(o)),
-           p = fisher.test(matrix(c(sum(y), length(y) - sum(y), sum(o), length(o) - sum(o)), 2))$p.value)
+           p = chisq_p(matrix(c(sum(y), length(y) - sum(y), sum(o), length(o) - sum(o)), 2)))
   })
 })
 
