@@ -339,4 +339,11 @@ R_workflow_V25/
 
 ## Authors and license
 
-**Tanya Deniz Toluay Coşkun**, Institute of Data Science and Artificial Intelligence, Boğaziçi University, Istanbul, Türkiye, **Dr. Ulrike Grittner**, Institute of Biometry and Clinical Epidemiology (iBikE), Charité – Universitätsmedizin Berlin, Germany
+
+**Tanya Deniz Toluay Coşkun**
+Institute of Data Science and Artificial Intelligence
+Boğaziçi University, Istanbul, Türkiye
+
+**Prof. Dr. Ulrike Grittner**
+Institute of Biometry and Clinical Epidemiology (iBikE)
+Charité – Universitätsmedizin Berlin, Germany
